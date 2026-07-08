@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>哥布林崛起：从杂兵到魔王</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-user-select:none; touch-action:manipulation; }
+  body {
+    background:#14101c; color:#e8e0d0;
+    font-family:"PingFang SC","Microsoft YaHei",monospace;
+    display:flex; justify-content:center; min-height:100vh;
+  }
+  #game { width:1000px; max-width:100vw; position:relative; }
+  .screen { display:none; padding:16px; min-height:100vh; }
+  .screen.active { display:block; }
+  svg { image-rendering:pixelated; }
+  h1,h2,h3 { font-weight:900; letter-spacing:2px; }
+  button {
+    font-family:inherit; font-weight:bold; font-size:16px;
+    background:#3a2f4a; color:#f0e6c8; border:3px solid #6b5a8a;
+    padding:10px 22px; cursor:pointer; border-radius:2px;
+    box-shadow:0 4px 0 #221a30; transition:transform .06s;
+  }
+  button:hover { background:#4d3f63; transform:translateY(-2px); }
+  button:active { transform:translateY(2px); box-shadow:0 1px 0 #221a30; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  button.danger { background:#5c2323; border-color:#a04040; }
+  button.gold { background:#5a4a1a; border-color:#c9a53c; }
+
+  /* ---------- 标题屏 ---------- */
+  #title-screen { text-align:center; padding-top:60px; }
+  #title-screen h1 { font-size:44px; color:#8fd44f; text-shadow:4px 4px 0 #2a4a14, 8px 8px 0 #000; }
+  #title-screen .subtitle { color:#b8a878; margin:10px 0 24px; font-size:18px; }
+  #title-screen .intro {
+    max-width:620px; margin:24px auto; text-align:left; line-height:1.9;
+    background:#1e1830; border:3px solid #3a2f4a; padding:20px 26px; font-size:15px;
+  }
+
+  /* ---------- 顶栏 ---------- */
+  #topbar {
+    display:none; position:sticky; top:0; z-index:50;
+    background:#1e1830; border-bottom:3px solid #3a2f4a;
+    padding:8px 16px; font-size:14px;
+  }
+  #topbar.on { display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  #topbar .stat { display:flex; align-items:center; gap:6px; }
+  .hpbar { width:140px; height:14px; background:#3a1515; border:2px solid #000; }
+  .hpbar > div { height:100%; background:linear-gradient(#e05545,#a02a20); transition:width .3s; }
+  #relic-row { display:flex; gap:6px; flex-wrap:wrap; }
+  .relic-chip {
+    background:#2a2240; border:2px solid #6b5a8a; padding:2px 8px;
+    font-size:12px; cursor:help; position:relative;
+  }
+  .relic-chip:hover::after {
+    content:attr(data-tip); position:absolute; left:0; top:110%; z-index:99;
+    background:#000; border:2px solid #6b5a8a; padding:6px 10px;
+    width:200px; font-size:12px; line-height:1.5; color:#e8e0d0;
+  }
+
+  /* ---------- 地图屏 ---------- */
+  #map-screen { text-align:center; }
+  .floor-info { margin:18px 0 6px; color:#b8a878; font-size:15px; }
+  .rank-badge {
+    display:inline-block; background:#2a4a14; border:3px solid #6ab53f;
+    padding:6px 18px; font-size:18px; font-weight:900; color:#a8e070; margin:8px 0;
+  }
+  #node-choices { display:flex; justify-content:center; gap:24px; margin-top:26px; flex-wrap:wrap; }
+  .node-btn {
+    width:200px; padding:20px 12px; font-size:17px;
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+  }
+  .node-btn .icon { font-size:34px; }
+  #trail { margin-top:30px; font-size:13px; color:#7a6f8a; letter-spacing:3px; }
+
+  /* ---------- 战斗屏 ---------- */
+  #combat-screen { padding-bottom:0; }
+  #battlefield {
+    display:flex; justify-content:space-between; align-items:flex-end;
+    min-height:300px; padding:10px 30px;
+    background:linear-gradient(#241c34 60%, #2e2444);
+    border:3px solid #3a2f4a; margin-top:10px; position:relative;
+  }
+  #dialogue {
+    position:absolute; top:8px; left:50%; transform:translateX(-50%);
+    max-width:560px; background:#f0e6c8; color:#2a2230;
+    padding:8px 16px; border-radius:8px; font-size:14px; font-weight:bold;
+    display:none; text-align:center; box-shadow:3px 3px 0 rgba(0,0,0,.5);
+  }
+  #dialogue.show { display:block; }
+  #player-zone { text-align:center; }
+  #enemy-zone { display:flex; gap:26px; align-items:flex-end; }
+  .fighter { text-align:center; position:relative; transition:transform .1s; }
+  .fighter.hit { animation:hitshake .38s; }
+  @keyframes hitshake {
+    0% { filter:brightness(3) saturate(0.2); transform:translateX(0); }
+    20% { transform:translateX(-10px) rotate(-4deg); }
+    45% { filter:brightness(1.6); transform:translateX(9px) rotate(3deg); }
+    70% { transform:translateX(-5px); }
+    100% { filter:none; transform:none; }
+  }
+  .fighter.lunge-r { animation:lungeR .34s ease-out; }
+  @keyframes lungeR { 0%{transform:translate(0,0)} 35%{transform:translate(52px,-8px) rotate(6deg)} 100%{transform:translate(0,0)} }
+  .fighter.lunge-l { animation:lungeL .34s ease-out; }
+  @keyframes lungeL { 0%{transform:translate(0,0)} 35%{transform:translate(-52px,-8px) rotate(-6deg)} 100%{transform:translate(0,0)} }
+  .impact {
+    position:absolute; left:50%; top:38%; font-size:36px; z-index:15;
+    pointer-events:none; animation:impactpop .4s forwards;
+  }
+  @keyframes impactpop {
+    0% { transform:translate(-50%,-50%) scale(.2) rotate(-20deg); opacity:1; }
+    60% { transform:translate(-50%,-50%) scale(1.5) rotate(8deg); opacity:1; }
+    100% { transform:translate(-50%,-50%) scale(1.9) rotate(15deg); opacity:0; }
+  }
+  .fighter.dying { animation:die .85s ease-in forwards; pointer-events:none; }
+  @keyframes die {
+    0% { filter:brightness(3) saturate(0); transform:none; opacity:1; }
+    30% { transform:rotate(18deg) translateY(2px); opacity:1; }
+    100% { transform:rotate(90deg) translateY(28px); opacity:.15; filter:grayscale(1); }
+  }
+  .soul {
+    position:absolute; left:50%; top:26%; font-size:30px; z-index:16;
+    pointer-events:none; animation:soulrise 1.1s ease-out forwards;
+  }
+  @keyframes soulrise {
+    0% { transform:translate(-50%,0) rotate(-8deg); opacity:0; }
+    25% { opacity:1; }
+    100% { transform:translate(-50%,-76px) rotate(8deg); opacity:0; }
+  }
+  .fighter.dead { opacity:.15; filter:grayscale(1); pointer-events:none; }
+  .fighter .name { font-size:14px; font-weight:bold; margin-top:4px; }
+  .fighter .hp-num { font-size:12px; color:#e08878; }
+  .fighter .statuses { font-size:11px; min-height:16px; color:#c9b0e0; }
+  .enemy { cursor:pointer; }
+  .enemy .intent { font-size:14px; font-weight:900; color:#f0c33c; min-height:20px; }
+  body.targeting .enemy:not(.dead):not(.dying) {
+    outline:3px dashed #f0c33c; outline-offset:4px;
+    animation:targetpulse .9s infinite;
+  }
+  @keyframes targetpulse { 50% { outline-color:#ff8a3c; transform:scale(1.05); } }
+  body.targeting .enemy:hover { transform:scale(1.1); }
+  .blockchip {
+    display:inline-block; background:#2a3a5c; border:2px solid #7fa8e0;
+    color:#aecdf5; font-size:12px; padding:1px 7px; margin-left:4px;
+  }
+  #swagger-meter { margin-top:6px; font-size:14px; }
+  #swagger-meter .flames { color:#f0883c; font-weight:900; letter-spacing:1px; }
+  #swagger-meter .warn { color:#e05545; font-size:12px; font-weight:bold; }
+
+  /* ---------- 手牌 ---------- */
+  #hand-row {
+    display:flex; justify-content:center; gap:8px; min-height:190px;
+    padding:14px 6px 6px; align-items:flex-end; flex-wrap:wrap;
+  }
+  .card {
+    width:138px; height:180px; background:#28203c; border:3px solid #5a4a7a;
+    padding:6px 8px; cursor:pointer; position:relative; font-size:12.5px;
+    transition:transform .1s, box-shadow .1s; flex-shrink:0;
+  }
+  @media (hover:hover){
+    .card:hover { transform:translateY(-16px) scale(1.06); z-index:10; box-shadow:0 8px 20px #000; }
+  }
+  .card:active { transform:translateY(-8px) scale(1.04); z-index:10; }
+  .card.attack { border-color:#a04a3a; background:#38221e; }
+  .card.skill  { border-color:#3a6a9a; background:#1c2a3c; }
+  .card.power  { border-color:#8a5ac0; background:#2c1e40; }
+  .card.unplayable { opacity:.5; }
+  .card .cost {
+    position:absolute; top:-10px; left:-10px; width:28px; height:28px;
+    background:#f0c33c; color:#3a2a00; border:3px solid #7a5a10; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-weight:900; font-size:15px;
+  }
+  .card .cname { font-weight:900; font-size:13.5px; text-align:center; margin:4px 0 2px; }
+  .card .ctype { text-align:center; font-size:10px; color:#9a8ab8; margin-bottom:5px; }
+  .card .cdesc { line-height:1.45; }
+  .card .cflavor {
+    position:absolute; bottom:5px; left:8px; right:8px;
+    font-size:10px; color:#8a7a9a; font-style:italic; text-align:center;
+  }
+  .card.upgraded .cname { color:#8fd44f; }
+
+  #combat-bottom {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:6px 20px 16px; font-size:14px;
+  }
+  #energy-orb {
+    width:58px; height:58px; border-radius:50%;
+    background:radial-gradient(#ffe08a,#c9821c); border:4px solid #7a5a10;
+    display:flex; align-items:center; justify-content:center;
+    font-size:20px; font-weight:900; color:#3a2a00;
+  }
+  .pile { color:#9a8ab8; }
+
+  /* ---------- 通用面板（奖励/事件/篝火/商店/结算） ---------- */
+  .panel {
+    max-width:640px; margin:40px auto; background:#1e1830;
+    border:4px solid #6b5a8a; padding:28px 34px; text-align:center;
+  }
+  .panel h2 { color:#f0c33c; margin-bottom:14px; }
+  .panel .story { text-align:left; line-height:1.9; font-size:15px; margin:14px 0 22px; }
+  .panel .choices { display:flex; flex-direction:column; gap:12px; align-items:center; }
+  .card-picks { display:flex; gap:14px; justify-content:center; margin:18px 0; flex-wrap:wrap; }
+  .shop-row { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; margin:14px 0; }
+  .shop-item { text-align:center; }
+  .shop-item .price { color:#f0c33c; font-weight:bold; margin-top:6px; }
+  .sold { opacity:.3; pointer-events:none; }
+
+  #log {
+    position:fixed; bottom:8px; right:8px; width:230px; max-height:150px;
+    overflow:hidden; font-size:11px; color:#7a6f8a; text-align:right;
+    pointer-events:none; line-height:1.6;
+  }
+  .float-dmg {
+    position:absolute; font-weight:900; font-size:22px; color:#ff6a5a;
+    pointer-events:none; animation:floatup .8s forwards; text-shadow:2px 2px 0 #000; z-index:20;
+  }
+  @keyframes floatup { to { transform:translateY(-46px); opacity:0; } }
+
+  /* ---------- 移动端适配 ---------- */
+  @media (max-width: 760px) {
+    .screen { padding:8px; }
+    #title-screen { padding-top:24px; }
+    #title-screen h1 { font-size:30px; }
+    #title-screen .intro { font-size:13.5px; padding:14px 16px; margin:16px auto; }
+    #topbar.on { gap:8px; font-size:12px; padding:6px 8px; }
+    .hpbar { width:80px; }
+    .relic-chip { font-size:10px; padding:1px 5px; }
+    .relic-chip:hover::after { width:150px; }
+
+    #battlefield { padding:6px 8px; min-height:230px; align-items:flex-end; }
+    .fighter svg { width:64px; height:auto; }
+    #enemy-zone { gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+    .fighter .name { font-size:11px; }
+    .fighter .hp-num, .fighter .statuses { font-size:10px; }
+    .enemy .intent { font-size:11px; min-height:16px; }
+    #swagger-meter { font-size:11px; }
+    #dialogue { max-width:88vw; font-size:12px; padding:6px 10px; }
+
+    #hand-row { gap:5px; padding:8px 2px 2px; min-height:150px; }
+    .card { width:31vw; max-width:118px; height:158px; font-size:11px; padding:4px 6px; }
+    .card .cname { font-size:12px; }
+    .card .cdesc { line-height:1.35; }
+    .card .cflavor { display:none; }   /* 手机上放不下段子，忍痛割爱 */
+    .card .cost { width:24px; height:24px; font-size:13px; top:-8px; left:-8px; }
+
+    #combat-bottom { padding:4px 8px 12px; font-size:12px; flex-wrap:wrap; gap:6px; }
+    #energy-orb { width:46px; height:46px; font-size:16px; border-width:3px; }
+    button { padding:10px 14px; font-size:14px; }
+
+    .panel { margin:14px auto; padding:16px 14px; }
+    .panel .story { font-size:13.5px; line-height:1.7; }
+    .node-btn { width:42vw; max-width:170px; padding:14px 8px; font-size:15px; }
+    .node-btn .icon { font-size:26px; }
+    .card-picks { gap:8px; }
+    #log { display:none; }
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="topbar">
+    <div class="stat">👺 <b id="tb-rank">编外杂兵</b></div>
+    <div class="stat">❤️ <span id="tb-hp"></span><div class="hpbar"><div id="tb-hpfill"></div></div></div>
+    <div class="stat">💰 <span id="tb-gold">0</span></div>
+    <div class="stat">🗼 第 <span id="tb-floor">0</span>/15 层</div>
+    <div id="relic-row"></div>
+  </div>
+
+  <div id="title-screen" class="screen active">
+    <h1>哥布林崛起</h1>
+    <div class="subtitle">—— 从编外杂兵到反派巨头的职场逆袭 ——</div>
+    <div id="title-sprite"></div>
+    <div class="intro">
+      你是<b>老格</b>，反派世界地牢里资历最老的哥布林——老在"编外杂兵"这个职位上。<br><br>
+      干了八年，工资是发霉面包，五险一金是"勇者打你不赔"。但今天，魔王大人的地牢开始<b>内部晋升选拔</b>！只要从地牢入口一路打到最深处，就能拿到魔王的面试邀请函。<br><br>
+      唯一的问题是：闻讯而来的<b>正派人士</b>把地牢挤得水泄不通，一个个都想拿你刷经验。<br><br>
+      <span style="color:#8fd44f">是可忍，孰不可忍。今天，哥布林要让勇者见识一下什么叫职场狠人。</span>
+    </div>
+    <button class="gold" style="font-size:20px" onclick="startGame()">⚔️ 开始上班</button>
+  </div>
+
+  <div id="map-screen" class="screen"></div>
+  <div id="combat-screen" class="screen"></div>
+  <div id="panel-screen" class="screen"></div>
+  <div id="log"></div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   像素精灵系统：字符网格 → SVG 像素画
+   ============================================================ */
+const PAL = {
+  'g':'#6ab53f','G':'#4a8a2a','d':'#37641f',
+  's':'#e8b878','S':'#c98f52',
+  'k':'#20242b','w':'#f2f2ea','W':'#c8c8ba',
+  'r':'#d4453a','R':'#8e2b24',
+  'b':'#3f6fd4','B':'#2a4a94',
+  'y':'#f0c33c','Y':'#b8892a',
+  'm':'#9aa4b0','M':'#5c6672',
+  'o':'#a5683a','O':'#77492a',
+  'p':'#8a4fc9','P':'#5c2f8a',
+  't':'#d9c79a','h':'#6b4226',
+  'x':'#e87c2f','f':'#ff5a5a','c':'#7fd4e0','n':'#3a3244'
+};
+
+const SPRITES = {
+goblin: [
+"..kk......kk..",
+".kGgk....kgGk.",
+".kggkkkkkkggk.",
+"..kggggggggk..",
+".kggwkggkwggk.",
+".kggkkggkkggk.",
+"..kggggggggk..",
+"..kgkrrrrkgk..",
+"...kggggggk...",
+"..kkoooooookk.",
+".kgkooyyookgk.",
+".kgkoooooookk.",
+"..kkok..kokk..",
+"...kk....kk..."
+],
+trainee: [
+"....khhhhk....",
+"...khhhhhhk...",
+"...kshshssk...",
+"...ksskkssk...",
+"....ssssss....",
+"...kbbbbbbk...",
+"..kbbwbbwbbk..",
+".ksbbbbbbbbsk.",
+".ks.kbbbbk.sk.",
+"...ktkkkktk...",
+"..kt.kbbk.tk..",
+".kok.kbbk.kok.",
+".....k..k.....",
+"....kk..kk...."
+],
+bard: [
+"...kpppppk....",
+"..kpppppppk...",
+".kpPPPPPPPpk..",
+"...ksssssk....",
+"...kskkssk....",
+"....ssssss....",
+"...kppppppk...",
+"..kspppppppk..",
+"..ks.ooook.sk.",
+".ks.koooook...",
+"....koyoyok...",
+"...k.ooook....",
+"...kpk..kpk...",
+"...kk....kk..."
+],
+villager: [
+"...kyyyyyyk...",
+"..kyyyyyyyyk..",
+".kyyyyyyyyyyk.",
+"...kssssssk...",
+"...kskkkssk...",
+"....ssssss....",
+"...kttttttk...",
+"..ksttttttsk..",
+"..ks.tttt.sk..",
+".kmk.tttt.....",
+".kmk.kttk.....",
+".kMk.kttk.....",
+".....k..k.....",
+"....kk..kk...."
+],
+paladin: [
+"....kyyyyk....",
+"...kyyyyyyk...",
+"...kywwwwyk...",
+"...kywkkwyk...",
+"...kyywwyyk...",
+"..kyyyyyyyyk..",
+".kykyyyyyyky..",
+".kyk.yyyy.kyk.",
+".kmk.yyyy.kmk.",
+".kmmkkyykkmmk.",
+".kmmk.yy.kmmk.",
+"..kk.kyyk.kk..",
+".....k..k.....",
+"....kk..kk...."
+],
+priestess: [
+"....khhhhk....",
+"...khsssshk...",
+"...ksskkssk...",
+"....ssssss....",
+"...kwwwwwwk...",
+"..kwwbwwbwwk..",
+".kswwwwwwwwk..",
+".ks.wwwwww.ck.",
+"....wwwwww.ck.",
+"...kwwwwwwkck.",
+"...kwwwwwwk...",
+"..kwwwwwwwwk..",
+"..kwwwwwwwwk..",
+"..kkkkkkkkkk.."
+],
+warrior: [
+"...krrrrrrk...",
+"..krrrrrrrk...",
+"...kssssssk...",
+"...kskkkssk...",
+"....ssssss....",
+"...kmmmmmmk...",
+"..ksmmmmmmsk..",
+".kmk.mmmm.ksk.",
+".kmk.mmmm..mk.",
+".kMk.kmmk.kmk.",
+".kMk.kmmk.kMk.",
+".....k..k.....",
+"....kk..kk....",
+".............."
+],
+priest: [
+"....kwwwwk....",
+"...kwwwwwwk...",
+"...kssssssk...",
+"...kskkssk....",
+"....ssssss....",
+"...kwwwwwwk...",
+"..kwwyywywwk..",
+".ksww.yy.wwok.",
+".ks.wwwwww.ok.",
+"....wwwwwwkck.",
+"...kwwwwwwkok.",
+"..kwwwwwwwwk..",
+"..kkkkkkkkkk..",
+".............."
+],
+hunter: [
+"...knnnnnnk...",
+"..knnnnnnnnk..",
+"..knkssssknk..",
+"..kn.kfkf.nk..",
+"....ssssss....",
+"...knnnnnnk...",
+"..ksnnnnnnsk..",
+".kok.nnnn.ksk.",
+".kok.nnnn.hhk.",
+".kOkknnnnkhhk.",
+"..kk.knnk.kk..",
+".....k..k.....",
+"....kk..kk....",
+".............."
+],
+goldhero: [
+"..r.kyyyyk.r..",
+".krkyyyyyykr..",
+".krkywwwwykr..",
+".krkywkkwykr..",
+".krkyywwyykr..",
+".krkyyyyyykr..",
+".kryyyyyyyyrk.",
+".krkyyyyyykrk.",
+".kr.yyyyyy.rk.",
+".kwk.yyyy.kwk.",
+".kwk.kyyk.kwk.",
+".kWk.kyyk.kWk.",
+".....k..k.....",
+"....kk..kk...."
+]
+};
+
+function spriteSVG(name, px=8){
+  const grid = SPRITES[name];
+  const h = grid.length, w = grid[0].length;
+  let rects = '';
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const ch = grid[y][x];
+    if(ch==='.'||!PAL[ch]) continue;
+    rects += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${PAL[ch]}"/>`;
+  }
+  return `<svg width="${w*px}" height="${h*px}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${rects}</svg>`;
+}
+
+/* 工具 */
+const $ = s => document.querySelector(s);
+const rnd = n => Math.floor(Math.random()*n);
+const pick = a => a[rnd(a.length)];
+const shuffle = a => { for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];} return a; };
+function log(msg){
+  const el = $('#log');
+  el.innerHTML += `<div>${msg}</div>`;
+  while(el.children.length>8) el.removeChild(el.firstChild);
+}
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  $('#'+id).classList.add('active');
+}
+
+/* ============================================================
+   卡牌数据  v(card) 返回数值（升级后取 upVals）
+   ============================================================ */
+function v(c){ const d = CARD_DB[c.key] || c;
+  return c.upgraded && d.upVals ? {...d.vals, ...d.upVals} : d.vals; }
+
+const CARD_DB = {
+/* --- 初始牌 --- */
+strike: { name:'偷袭', type:'attack', cost:1, rarity:'starter', needTarget:true,
+  vals:{dmg:6}, upVals:{dmg:9},
+  desc:c=>`造成 ${v(c).dmg} 点伤害。`, flavor:'从背后来。讲武德？那是什么？',
+  play:(c,t)=>{ dealDamage(t, v(c).dmg); } },
+defend: { name:'抱头蹲防', type:'skill', cost:1, rarity:'starter',
+  vals:{blk:5}, upVals:{blk:8},
+  desc:c=>`获得 ${v(c).blk} 点格挡。`, flavor:'祖传保命姿势，八年零工伤。',
+  play:c=>{ gainBlock(v(c).blk); } },
+stone: { name:'扔石头', type:'attack', cost:0, rarity:'starter', needTarget:true, noSwagger:true,
+  vals:{dmg:3}, upVals:{dmg:6},
+  desc:c=>`造成 ${v(c).dmg} 点伤害。不增加嚣张。`, flavor:'路边捡的，实在嚣张不起来。',
+  play:(c,t)=>{ dealDamage(t, v(c).dmg); } },
+
+/* --- 普通·攻击 --- */
+bite: { name:'咬一口', type:'attack', cost:1, rarity:'common', needTarget:true,
+  vals:{dmg:5,heal:2}, upVals:{dmg:7,heal:3},
+  desc:c=>`造成 ${v(c).dmg} 点伤害，回复 ${v(c).heal} 点生命。`, flavor:'野性但有效，缺点是塞牙。',
+  play:(c,t)=>{ dealDamage(t, v(c).dmg); healPlayer(v(c).heal); } },
+scratch: { name:'乱抓', type:'attack', cost:1, rarity:'common', needTarget:true,
+  vals:{dmg:2,hits:3}, upVals:{dmg:3},
+  desc:c=>`造成 ${v(c).dmg} 点伤害 ${v(c).hits} 次。`, flavor:'哥布林美甲的实战应用。',
+  play:(c,t)=>{ for(let i=0;i<v(c).hits;i++) dealDamage(t, v(c).dmg); } },
+sand: { name:'撒沙子', type:'attack', cost:1, rarity:'common', needTarget:true,
+  vals:{dmg:4,weak:1}, upVals:{dmg:6,weak:2},
+  desc:c=>`造成 ${v(c).dmg} 点伤害，施加 ${v(c).weak} 层虚弱。`, flavor:'正派三大天敌：沙子、阴招、讲道理。',
+  play:(c,t)=>{ dealDamage(t, v(c).dmg); applyStatus(t,'weak',v(c).weak); } },
+dirty: { name:'阴招', type:'attack', cost:1, rarity:'common', needTarget:true,
+  vals:{dmg:4,vuln:1}, upVals:{dmg:6,vuln:2},
+  desc:c=>`造成 ${v(c).dmg} 点伤害，施加 ${v(c).vuln} 层易伤。`, flavor:'具体是什么招，不方便展示。',
+  play:(c,t)=>{ dealDamage(t, v(c).dmg); applyStatus(t,'vuln',v(c).vuln); } },
+table: { name:'掀桌', type:'attack', cost:1, rarity:'common',
+  vals:{dmg:5}, upVals:{dmg:8},
+  desc:c=>`对所有敌人造成 ${v(c).dmg} 点伤害。`, flavor:'谈不拢就掀，反派基本功。',
+  play:c=>{ aliveEnemies().forEach(e=>dealDamage(e, v(c).dmg)); } },
+backstab: { name:'背刺', type:'attack', cost:2, rarity:'common', needTarget:true,
+  vals:{dmg:12,bonus:5}, upVals:{dmg:16,bonus:6},
+  desc:c=>`造成 ${v(c).dmg} 点伤害。若目标有减益，额外 +${v(c).bonus}。`, flavor:'对着伤口补刀，很符合反派职业道德。',
+  play:(c,t)=>{ const extra=(t.status.weak||t.status.vuln||t.status.trap)?v(c).bonus:0; dealDamage(t, v(c).dmg+extra); } },
+
+/* --- 普通·技能 --- */
+playdead: { name:'装死', type:'skill', cost:1, rarity:'common',
+  vals:{blk:4,per:3}, upVals:{per:4},
+  desc:c=>`获得 ${v(c).blk} 点格挡。清空嚣张，每清 1 点额外 +${v(c).per} 格挡。`, flavor:'奥斯卡欠哥布林一个小金人。',
+  play:c=>{ gainBlock(v(c).blk + G.p.swagger*v(c).per); setSwagger(0); } },
+cry: { name:'哭穷', type:'skill', cost:0, rarity:'common',
+  vals:{blk:4}, upVals:{blk:7},
+  desc:c=>`获得 ${v(c).blk} 点格挡，嚣张 -1。`, flavor:'"我上有老母下有崽，勇者大人行行好！"',
+  play:c=>{ gainBlock(v(c).blk); setSwagger(G.p.swagger-1); } },
+trash: { name:'捡垃圾', type:'skill', cost:0, rarity:'common', exhaust:true,
+  vals:{n:1}, upVals:{n:2},
+  desc:c=>`随机获得 ${v(c).n} 张临时卡加入手牌。消耗。`, flavor:'反派世界的可持续发展。',
+  play:c=>{ for(let i=0;i<v(c).n;i++) addTempCard(); } },
+pit: { name:'挖坑', type:'skill', cost:1, rarity:'common', needTarget:true,
+  vals:{dmg:8}, upVals:{dmg:13},
+  desc:c=>`目标掉进坑里：下次行动前受到 ${v(c).dmg} 点伤害。`, flavor:'物理意义上的"给人挖坑"。',
+  play:(c,t)=>{ t.status.trap=(t.status.trap||0)+v(c).dmg; } },
+run: { name:'溜了溜了', type:'skill', cost:1, rarity:'common',
+  vals:{draw:2}, upVals:{draw:3},
+  desc:c=>`抽 ${v(c).draw} 张牌。`, flavor:'打不过就跑不丢人，被打死才丢人。',
+  play:c=>{ draw(v(c).draw); } },
+bros: { name:'叫兄弟', type:'skill', cost:1, rarity:'common',
+  vals:{blk:8}, upVals:{blk:11},
+  desc:c=>`兄弟们替你挡：获得 ${v(c).blk} 点格挡，下回合开始抽 1 张牌。`, flavor:'哥布林的兄弟，是这样用的。',
+  play:c=>{ gainBlock(v(c).blk); G.p.nextDraw=(G.p.nextDraw||0)+1; } },
+
+/* --- 罕见 --- */
+swaggerpow: { name:'嚣张气焰', type:'power', cost:1, rarity:'uncommon',
+  vals:{n:1}, upVals:{n:2},
+  desc:c=>`能力：每回合开始嚣张 +${v(c).n}。`, flavor:'膨胀，是哥布林进步的阶梯。',
+  play:c=>{ G.p.powers.swagger=(G.p.powers.swagger||0)+v(c).n; } },
+survive: { name:'苟且偷生', type:'power', cost:1, rarity:'uncommon',
+  vals:{n:3}, upVals:{n:4},
+  desc:c=>`能力：每回合开始获得 ${v(c).n} 点格挡。`, flavor:'苟到最后，就是赢家。',
+  play:c=>{ G.p.powers.block=(G.p.powers.block||0)+v(c).n; } },
+rage: { name:'哥布林之怒', type:'attack', cost:2, rarity:'uncommon', needTarget:true, noSwagger:true,
+  vals:{mult:4}, upVals:{mult:5},
+  desc:c=>`造成 嚣张×${v(c).mult} 点伤害，然后清空嚣张。`, flavor:'攒了八年的怨气，一次性结清。',
+  play:(c,t)=>{ dealDamage(t, G.p.swagger*v(c).mult, {raw:true}); setSwagger(0); } },
+steal: { name:'顺手牵羊', type:'attack', cost:1, rarity:'uncommon', needTarget:true,
+  vals:{dmg:6,gold:8}, upVals:{dmg:9,gold:12},
+  desc:c=>`造成 ${v(c).dmg} 点伤害，获得 ${v(c).gold} 金币。`, flavor:'打劫和上班，对哥布林是同义词。',
+  play:(c,t)=>{ dealDamage(t, v(c).dmg); G.gold+=v(c).gold; updateTopbar(); } },
+gang: { name:'群殴', type:'attack', cost:2, rarity:'uncommon',
+  vals:{dmg:4,hits:4}, upVals:{hits:5},
+  desc:c=>`对随机敌人造成 ${v(c).dmg} 点伤害 ${v(c).hits} 次。`, flavor:'"一个能打的都没有？那就一起上！"',
+  play:c=>{ for(let i=0;i<v(c).hits;i++){ const a=aliveEnemies(); if(!a.length)break; dealDamage(pick(a), v(c).dmg); } } },
+fakedecree: { name:'假传圣旨', type:'skill', cost:1, rarity:'uncommon',
+  vals:{weak:2}, upVals:{weak:3},
+  desc:c=>`所有敌人虚弱 ${v(c).weak} 层。`, flavor:'"魔王说了，今天加班，不许打哥布林。"',
+  play:c=>{ aliveEnemies().forEach(e=>applyStatus(e,'weak',v(c).weak)); } },
+quotes: { name:'魔王语录', type:'skill', cost:1, rarity:'uncommon',
+  vals:{sw:2,draw:2}, upVals:{sw:3},
+  desc:c=>`嚣张 +${v(c).sw}，抽 ${v(c).draw} 张牌。`, flavor:'第一条：气势上不能输。',
+  play:c=>{ setSwagger(G.p.swagger+v(c).sw); draw(v(c).draw); } },
+grudge: { name:'越挫越勇', type:'power', cost:1, rarity:'uncommon',
+  vals:{blk:0}, upVals:{blk:2},
+  desc:c=>`能力：受到攻击伤害时嚣张 +1${v(c).blk?`，并获得 ${v(c).blk} 点格挡`:''}。`, flavor:'哥布林的字典里没有"服"字。（其实是没有字典）',
+  play:c=>{ G.p.powers.grudge=Math.max(G.p.powers.grudge||0, 1+(v(c).blk?1:0)); } },
+
+/* --- 稀有 --- */
+dragonslay: { name:'屠龙术（盗版）', type:'attack', cost:3, rarity:'rare', needTarget:true,
+  vals:{dmg:30}, upVals:{dmg:40},
+  desc:c=>`造成 ${v(c).dmg} 点伤害，自身易伤 1 层。`, flavor:'地摊上买的秘籍……居然是真的？！',
+  play:(c,t)=>{ dealDamage(t, v(c).dmg); applyStatus(G.p,'vuln',1); } },
+manifesto: { name:'反派宣言', type:'power', cost:2, rarity:'rare',
+  vals:{atk:3}, upVals:{atk:4},
+  desc:c=>`能力：攻击牌伤害 +${v(c).atk}，每回合开始嚣张 +1。`, flavor:'"从今天起，做一个有编制的反派。"',
+  play:c=>{ G.p.powers.atkUp=(G.p.powers.atkUp||0)+v(c).atk; G.p.powers.swagger=(G.p.powers.swagger||0)+1; } },
+halo: { name:'主角光环（捡的）', type:'power', cost:2, rarity:'rare',
+  vals:{}, upCost:1,
+  desc:c=>`能力：每回合打出的第一张牌费用 -1。`, flavor:'某勇者掉的，戴着有点大。',
+  play:c=>{ G.p.powers.halo=1; } },
+kingform: { name:'魔王附体', type:'skill', cost:2, rarity:'rare', exhaust:true,
+  vals:{sw:4,draw:3,blk:6}, upVals:{sw:5,blk:8},
+  desc:c=>`嚣张 +${v(c).sw}，抽 ${v(c).draw} 张，获得 ${v(c).blk} 点格挡。消耗。`, flavor:'那一刻，老格觉得自己就是魔王本王。',
+  play:c=>{ setSwagger(G.p.swagger+v(c).sw); gainBlock(v(c).blk); draw(v(c).draw); } },
+
+/* --- 临时卡（捡垃圾）与诅咒 --- */
+apple: { name:'烂苹果', type:'attack', cost:0, rarity:'temp', needTarget:true, exhaust:true, noSwagger:true,
+  vals:{dmg:5}, desc:c=>`造成 5 点伤害。消耗。`, flavor:'保质期是什么？能吃吗？',
+  play:(c,t)=>{ dealDamage(t,5); } },
+plank: { name:'破木板', type:'skill', cost:0, rarity:'temp', exhaust:true,
+  vals:{}, desc:c=>`获得 6 点格挡。消耗。`, flavor:'上面还有个钉子，小心。',
+  play:c=>{ gainBlock(6); } },
+sock: { name:'臭袜子', type:'skill', cost:0, rarity:'temp', exhaust:true, needTarget:true,
+  vals:{}, desc:c=>`目标虚弱 1 层。消耗。`, flavor:'生化武器，反派也不敢多囤。',
+  play:(c,t)=>{ applyStatus(t,'weak',1); } },
+guilt: { name:'良心不安', type:'curse', cost:'-', rarity:'curse',
+  vals:{}, desc:c=>`无法打出。占据手牌。`, flavor:'哥布林第一次体验这种情绪，很不适应。',
+  play:null },
+};
+const TEMP_CARDS = ['apple','plank','sock'];
+
+/* ============================================================
+   遗物
+   ============================================================ */
+const RELIC_DB = {
+  letter: { name:'魔王的推荐信', desc:'每场战斗开始时嚣张 +1。「该员工很凶。——魔王（印章）」' },
+  bentsword: { name:'有点弯的勇者之剑', desc:'攻击牌伤害 +1。勇者哭着说这是传家宝。' },
+  bread: { name:'半块发霉面包', desc:'每场战斗胜利后回复 4 点生命。哥布林の五险一金。' },
+  goodcard: { name:'公主的好人卡', desc:'嚣张反噬阈值从 3 提高到 5。「你是个好哥布林，但我们不合适。」' },
+  gong: { name:'破锣', desc:'战斗开始时，所有敌人虚弱 1 层。开场先吓一嗓子。' },
+  poster: { name:'魔王海报', desc:'篝火休息额外回复 8 点生命。看着老板的脸，睡得特别香。' },
+  badge: { name:'哥布林族徽', desc:'每回合打出的第一张技能牌额外 +3 格挡。族里就这一个，别弄丢。' },
+  holywater: { name:'抢来的圣水', desc:'每场战斗开始时获得 5 点格挡。圣骑士到现在还在找。' },
+  kpi: { name:'KPI 考核表', desc:'战斗胜利额外获得 15 金币。反派也要背指标。' },
+};
+const RELIC_POOL = ['bentsword','bread','goodcard','gong','poster','badge','holywater','kpi'];
+
+/* ============================================================
+   敌人  ai(self) 返回行动 {name, icon, dmg?, hits?, act()}
+   ============================================================ */
+function mv_atk(self,name,dmg,hits=1){
+  return { name, txt:`⚔️${eDmgShow(self,dmg)}${hits>1?'×'+hits:''}`,
+    act:()=>{ for(let i=0;i<hits;i++) enemyAttack(self,dmg); } };
+}
+function mv_blk(self,name,n){
+  return { name, txt:`🛡️${n}`, act:()=>{ self.block+=n; } };
+}
+function mv_buff(self,name,fn,txt='✨'){ return { name, txt, act:fn }; }
+
+const ENEMY_DB = {
+trainee: { name:'见习勇者', sprite:'trainee', hp:[13,15],
+  quips:['为、为了正义！','剑谱第一页我背熟了！','师父说砍哥布林能涨经验！'],
+  intro:'一位背台词背到一半的见习勇者拦住了你。',
+  ai(self,t){
+    if(t===1) return mv_buff(self,'背开场白',()=>{ say(self.name+'："住手！我是被选中的……呃，台词太长了，稍等，我看下小抄。"'); },'💬');
+    if(t>2 && rnd(4)===0) return mv_buff(self,'忘词了',()=>{ say(self.name+'："那个……正义……正义什么来着？"'); },'💬');
+    return mv_atk(self,'见习斩',6);
+  } },
+villager: { name:'热血村民', sprite:'villager', hp:[11,13],
+  quips:['村长说打哥布林光荣！','俺也要当勇者！','这锄头开过光！'],
+  intro:'扛锄头的村民闻着"经验值"的味道就来了。',
+  ai(self,t){
+    if(rnd(3)===0) return mv_buff(self,'热血沸腾',()=>{ aliveEnemies().forEach(e=>e.status.str=(e.status.str||0)+1); say(self.name+'："兄弟们！他就一个哥布林！"'); },'💪');
+    return mv_atk(self,'锄头开光',4);
+  } },
+bard: { name:'吟游诗人', sprite:'bard', hp:[20,23],
+  quips:['♪ 听我唱一段勇者赞歌～','这首歌叫《哥布林的一百种死法》','你这素材不错，能写进第二段',],
+  intro:'吟游诗人拨了个和弦——弦断了。他决定用歌声折磨你。',
+  ai(self,t){
+    if(t%3===1) return mv_buff(self,'跑调的歌',()=>{ applyStatus(G.p,'weak',1); enemyAttack(self,2); say(self.name+'唱歌了。你的耳朵和士气都受到了伤害。'); },'🎵');
+    if(t%3===0) return mv_buff(self,'自我陶醉',()=>{ self.status.str=(self.status.str||0)+2; say(self.name+'被自己的歌声感动，攻击欲望上升了。'); },'💪');
+    return mv_atk(self,'琴砸',6);
+  } },
+priestess: { name:'正义女祭司', sprite:'priestess', hp:[24,27],
+  quips:['圣光会审判你的！','我这是在超度你！','别挣扎了，配合一点！'],
+  intro:'女祭司叹了口气："又要加班超度哥布林。"',
+  ai(self,t){
+    if(self.hp < self.maxhp*0.5 && !self._healed){ self._healed=true;
+      return mv_buff(self,'紧急祈祷',()=>{ self.hp=Math.min(self.maxhp,self.hp+7); self.block+=4; say(self.name+'给自己回了口血，顺便嘀咕"医疗报销好麻烦"。'); },'💚'); }
+    if(t%2===0) return mv_blk(self,'圣光护盾',6);
+    return mv_atk(self,'制裁之光',7);
+  } },
+paladin: { name:'圣骑士', sprite:'paladin', hp:[34,38],
+  quips:['吾乃正义之壁！','buff还没叠完，稍安勿躁。','这身板甲，正版的！'],
+  intro:'圣骑士还在慢条斯理地叠 buff："礼仪不能少。"',
+  ai(self,t){
+    const cyc=t%3;
+    if(cyc===1) return mv_blk(self,'立盾',8);
+    if(cyc===2) return mv_buff(self,'荣耀加身',()=>{ self.status.str=(self.status.str||0)+2; say(self.name+'的圣光 buff 又厚了一层。他很满意。'); },'💪');
+    return mv_atk(self,'圣光斩',9);
+  } },
+warrior: { name:'热血战士', sprite:'warrior', hp:[27,30],
+  quips:['正面上我啊！','我的剑早就饥渴难耐了！','奶妈，奶我！'],
+  intro:'',
+  ai(self,t){
+    if(rnd(4)===0) return mv_atk(self,'旋风斩',5,2);
+    return mv_atk(self,'热血斩',9);
+  } },
+priest: { name:'随队牧师', sprite:'priest', hp:[19,22],
+  quips:['奶量管够！','已读，正在奶。','走位，走位！'],
+  intro:'',
+  ai(self,t){
+    const hurt = aliveEnemies().filter(e=>e.hp<e.maxhp);
+    if(hurt.length && rnd(2)===0){ const tgt=hurt.sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0];
+      return mv_buff(self,'治疗术',()=>{ tgt.hp=Math.min(tgt.maxhp,tgt.hp+6); say(self.name+'精准奶了一口'+tgt.name+'。你气得跺脚。'); },'💚'); }
+    if(rnd(3)===0) return mv_blk(self,'守护祷言',5);
+    return mv_atk(self,'惩戒',4);
+  } },
+hunter: { name:'赏金猎人', sprite:'hunter', hp:[44,48],
+  quips:['你的嚣张，按条计价。','悬赏单上画的比你丑。','别跑，跑了我抽成就没了。'],
+  intro:'赏金猎人晃了晃悬赏单：你的画像丑得离谱，但赏金不少。',
+  ai(self,t){
+    if(t%3===0) return mv_blk(self,'蹲点',7);
+    if(t%3===2) return { name:'嚣张税', txt:`⚔️${eDmgShow(self,7+G.p.swagger)}`,
+      act:()=>{ say(self.name+'："嚣张'+G.p.swagger+'点，按单收费！"'); enemyAttack(self,7+G.p.swagger); } };
+    return mv_atk(self,'弩击',7);
+  } },
+goldhero: { name:'金牌勇者·闪闪', sprite:'goldhero', hp:[92,92], boss:true,
+  quips:['我的胜利，将写进教科书！','这是我第108次讨伐哥布林——全胜！','闪耀吧，正义的光辉！'],
+  intro:'地牢最深处，金牌勇者·闪闪早已摆好了帅气的姿势。他大概已经摆了两个小时。',
+  ai(self,t){
+    const ph = self.hp>self.maxhp*0.66?1: self.hp>self.maxhp*0.33?2:3;
+    if(ph!==self._ph){ self._ph=ph; self._phT=0; }
+    self._phT=(self._phT||0)+1;
+    if(ph===1){
+      if(self._phT===1) return mv_buff(self,'帅气开场',()=>{ self.block+=10; say('闪闪："登场特效准备——正义，参上！"（他给自己加了盾）'); },'🛡️✨');
+      return t%2? mv_atk(self,'连斩·正义',6,2) : mv_atk(self,'正义铁拳',11);
+    }
+    if(ph===2){
+      if(self._phT===1) return mv_buff(self,'换圣剑',()=>{ self.status.str=(self.status.str||0)+3; say('闪闪掏出第二把圣剑："刚才只是热身。这才是我的真正实力！"'); },'💪');
+      return t%2? mv_atk(self,'圣剑乱舞',8,2) : mv_atk(self,'闪耀突刺',13);
+    }
+    if(self._phT===1) return mv_buff(self,'友情之力',()=>{ self.hp=Math.min(self.maxhp,self.hp+8); self.status.str=(self.status.str||0)+2; say('闪闪："我身后是全体观众的期待！"（并没有观众，但他回血了）'); },'💚');
+    if(self._phT%2===0) return mv_buff(self,'蓄力·最终必杀',()=>{ self._charged=true; say('闪闪开始蓄力，特效拉满。你有一种不祥的预感。'); },'⚡蓄力');
+    if(self._charged){ self._charged=false; return mv_atk(self,'必杀·闪耀斩',18); }
+    return mv_atk(self,'闪耀连击',7,2);
+  } },
+};
+
+/* 遭遇池 */
+function rollEncounter(floor){
+  if(floor>=15) return ['goldhero'];
+  if(floor<=4) return pick([['trainee'],['trainee','villager'],['villager','villager'],['bard']]);
+  return pick([['bard','villager'],['priestess'],['paladin'],['priestess','villager'],['trainee','trainee','villager']]);
+}
+function rollElite(){ return pick([['warrior','priest'],['hunter']]); }
+
+/* ============================================================
+   事件
+   ============================================================ */
+const EVENTS = [
+{ id:'princess', title:'👸 拦路的公主',
+  story:`一位公主拦住了你，双手叉腰："喂！你是反派吧？我都在这等三天了，<b>你怎么还不来绑架我</b>？勇者不来救我，我的偶像剧本没法开拍！"<br><br>她的贴身护卫在一旁按着剑柄，眼神里写满"你敢答应试试"。`,
+  choices:[
+    { label:'😈 绑！晋升材料这不就来了', result:()=>startCombat(['hunter'],{event:true, afterText:'护卫果然动手了。打赢之后，公主兴奋地塞给你一件谢礼："记得下周准时来绑我！"', relic:true}) },
+    { label:'🙏 婉拒："在忙，下次一定"', result:()=>finishEvent('公主气得直跺脚，甩给你一张卡片就走了。你捡起来一看——<b>好人卡</b>。作为哥布林却收到好人卡，你的心情十分复杂，但这玩意居然是件遗物。', ()=>gainRelic('goodcard')) },
+    { label:'🫥 假装自己是路过的蘑菇', result:()=>finishEvent('你蹲下装蘑菇。公主盯着你看了十秒，叹了口气走了。装蘑菇期间你休息得不错，<b>回复了 8 点生命</b>。', ()=>healPlayer(8)) },
+  ] },
+{ id:'reunion', title:'👺 哥布林同乡会',
+  story:`拐角处传来熟悉的口音——一群老家的哥布林正围着火堆开<b>同乡会</b>，烤着不知道是什么的肉。<br><br>"老格？！是老格！听说你要去竞聘魔王面试了？出息了啊！"`,
+  choices:[
+    { label:'🍖 蹭饭（回复 15 点生命）', result:()=>finishEvent('肉的味道很奇怪，但管饱。乡亲们还往你兜里塞了两块。<b>回复 15 点生命</b>。', ()=>healPlayer(15)) },
+    { label:'🍺 吹牛（获得卡牌「魔王语录」）', result:()=>finishEvent('你把"和魔王称兄道弟"的故事讲了三遍，一遍比一遍夸张。讲到最后你自己都信了。<b>获得「魔王语录」</b>。', ()=>gainCard('quotes')) },
+    { label:'🧱 帮忙搬砖（获得 30 金币）', result:()=>finishEvent('同乡会在给新地牢砌墙，你搬了一下午砖。累，但工钱是现结的。<b>获得 30 金币</b>。', ()=>{G.gold+=30;updateTopbar();}) },
+  ] },
+{ id:'backpack', title:'🎒 勇者的背包',
+  story:`路边躺着一个鼓鼓囊囊的背包，绣着"勇者专用"。主人大概是跑路时扔下的。<br><br>里面金币的反光晃得你睁不开眼。但哥布林隐约记得妈妈说过：拿别人东西……手要快？不对，好像是不好？`,
+  choices:[
+    { label:'🤑 全拿走（+45 金币，获得诅咒「良心不安」）', result:()=>finishEvent('你把背包倒了个干净。<b>获得 45 金币</b>。当晚你做了个梦，梦里勇者在哭。你居然有点睡不着——<b>获得诅咒「良心不安」</b>。', ()=>{G.gold+=45;updateTopbar();gainCard('guilt');}) },
+    { label:'🤏 只拿一半（+20 金币）', result:()=>finishEvent('你拿了一半，留了一半，还留了张字条："哥布林也是有原则的。"<b>获得 20 金币</b>，心情舒畅。', ()=>{G.gold+=20;updateTopbar();}) },
+    { label:'📮 上交地牢失物招领处', result:()=>finishEvent('失物招领处的史莱姆职员感动得稀里哗啦："现在的哥布林素质真高！"他帮你把卡组做了个优化。<b>移除一张卡牌</b>。', null, {removeCard:true}) },
+  ] },
+{ id:'class', title:'📚 反派培训班',
+  story:`一间地牢教室，黑板上写着《反派进阶实务》第 3 讲：<b>如何在勇者背完台词前动手</b>。<br><br>讲师是一只戴眼镜的年长哥布林，看到你，招了招手："旁听不收费，坐。"`,
+  choices:[
+    { label:'📝 认真听课（升级一张卡牌）', result:()=>finishEvent('讲师的板书密密麻麻，你记了满满三页笔记（虽然你不识字，是画的）。<b>升级一张卡牌</b>。', null, {upgradeCard:true}) },
+    { label:'😴 睡觉（回复 10 点生命）', result:()=>finishEvent('讲课声是最好的催眠曲。你睡了本周最香的一觉。<b>回复 10 点生命</b>。', ()=>healPlayer(10)) },
+    { label:'🙋 举手抬杠（获得卡牌「嚣张气焰」）', result:()=>finishEvent('"老师，我觉得你讲得不对！"你和讲师辩论了半小时，被轰出教室。但那股气势留下来了——<b>获得「嚣张气焰」</b>。', ()=>gainCard('swaggerpow')) },
+  ] },
+{ id:'mirror', title:'🪞 魔镜推销员',
+  story:`一面会说话的镜子支着小摊："客官！本镜子祖上给白雪公主她后妈打过工！现推出<b>'变帅套餐'</b>，只要 30 金币，帅到勇者不忍下手！"`,
+  choices:[
+    { label:'💸 买！（-30 金币，最大生命 +6）', result:()=>{ if(G.gold<30){finishEvent('你翻遍了口袋。镜子看着你数出 17 个铜板和一颗纽扣，沉默地收了摊。');return;} finishEvent('镜子给你做了个"全身焕新"。说实话没变帅，但确实结实了不少。<b>最大生命 +6</b>。', ()=>{G.gold-=30;G.p.maxhp+=6;G.p.hp+=6;updateTopbar();}); } },
+    { label:'🚶 不买，走了', result:()=>finishEvent('镜子在你身后喊："三条街内最后一面魔镜！错过等十年！"你头也不回。反派不需要帅，需要活着。') },
+    { label:'🪓 打劫他', result:()=>{ if(rnd(2)===0) finishEvent('镜子成精多年，第一次遇到打劫。它吓得当场交出全部营业额。<b>获得 50 金币</b>。', ()=>{G.gold+=50;updateTopbar();}); else finishEvent('镜子成精多年，还会咏春。你被镜框正面开瓢，<b>失去 8 点生命</b>，灰溜溜跑路。', ()=>{G.p.hp=Math.max(1,G.p.hp-8);updateTopbar();}); } },
+  ] },
+];
+
+/* 晋升剧情 */
+const PROMOTIONS = {
+  5: { rank:'正式哥布林', text:`地牢广播响起："恭喜编外杂兵老格，通过第一轮考核，晋升为——<b>正式哥布林</b>！"<br><br>你领到了人生第一件工服（一件洗得发白的破背心）和一枚工牌。工牌上的照片拍得很丑，但你盯着看了很久。<br><br>八年了。终于有编制了。<br><br><b>最大生命 +8，并获得一次卡牌奖励。</b>` },
+  10:{ rank:'哥布林小队长', text:`广播再次响起，这次还带了掌声（录音）："晋升——<b>哥布林小队长</b>！"<br><br>手下：0 人（编制审批中）。但你已经开始练习队长专用台词："兄弟们，给我上！"<br><br>魔王人力资源部主管亲自路过看了你一眼，在小本本上记了什么。你感觉离面试不远了。<br><br><b>最大生命 +8，并获得一次卡牌奖励。</b>` },
+};
+
+/* ============================================================
+   全局状态
+   ============================================================ */
+let uid=0;
+function makeCard(key){ return { key, upgraded:false, uid:++uid,
+  get name(){return CARD_DB[this.key].name + (this.upgraded?'+':'');} }; }
+function cd(c){ return CARD_DB[c.key]; }
+
+let G = null;
+function newGame(){
+  G = {
+    p:{ hp:46, maxhp:46, block:0, swagger:0, status:{}, powers:{}, energy:3, maxEnergy:3, nextDraw:0 },
+    gold:25, floor:0, rankIdx:0,
+    deck:[], relics:['letter'],
+    enemies:[], draw:[], hand:[], discard:[], exhaust:[],
+    turn:0, inCombat:false, combatOpts:{}, trail:[]
+  };
+  ['strike','strike','strike','strike','strike','defend','defend','defend','defend','stone']
+    .forEach(k=>G.deck.push(makeCard(k)));
+}
+const RANKS = ['编外杂兵','正式哥布林','哥布林小队长','准·反派巨头'];
+function hasRelic(id){ return G.relics.includes(id); }
+function gainRelic(id){ if(!hasRelic(id)) G.relics.push(id); updateTopbar(); }
+function gainCard(key){ G.deck.push(makeCard(key)); }
+function aliveEnemies(){ return G.enemies.filter(e=>e.hp>0); }
+function healPlayer(n){ G.p.hp=Math.min(G.p.maxhp, G.p.hp+n); updateTopbar(); if(G.inCombat) renderCombat(); }
+function wrathThreshold(){ return hasRelic('goodcard')?5:3; }
+
+function updateTopbar(){
+  $('#topbar').classList.add('on');
+  $('#tb-rank').textContent = RANKS[G.rankIdx];
+  $('#tb-hp').textContent = `${G.p.hp}/${G.p.maxhp}`;
+  $('#tb-hpfill').style.width = (100*G.p.hp/G.p.maxhp)+'%';
+  $('#tb-gold').textContent = G.gold;
+  $('#tb-floor').textContent = G.floor;
+  $('#relic-row').innerHTML = G.relics.map(r=>
+    `<span class="relic-chip" data-tip="${RELIC_DB[r].desc}">🏺${RELIC_DB[r].name}</span>`).join('');
+}
+
+/* ============================================================
+   战斗引擎
+   ============================================================ */
+let lastSay={txt:'',until:0};
+function say(txt, ms=3400){
+  lastSay={txt, until:Date.now()+ms};
+  const d=$('#dialogue'); if(!d) return;
+  d.innerHTML=txt; d.classList.add('show');
+}
+function refreshSay(){
+  const d=$('#dialogue'); if(!d) return;
+  if(Date.now()<lastSay.until){ d.innerHTML=lastSay.txt; d.classList.add('show'); }
+}
+setInterval(()=>{ const d=$('#dialogue'); if(d && Date.now()>=lastSay.until) d.classList.remove('show'); }, 500);
+function setSwagger(n){ G.p.swagger = Math.max(0, Math.min(10, n)); }
+
+function playerAtkBonus(){
+  let b = G.p.swagger + (G.p.powers.atkUp||0);
+  if(hasRelic('bentsword')) b+=1;
+  return b;
+}
+function dealDamage(target, base, opts={}){
+  let dmg = base + (opts.raw?0:playerAtkBonus());
+  if(G.p.status.weak) dmg = Math.floor(dmg*0.75);
+  if(target.status.vuln) dmg = Math.floor(dmg*1.5);
+  dmg = Math.max(0,dmg);
+  const blocked = Math.min(target.block||0, dmg);
+  target.block = (target.block||0) - blocked;
+  target.hp -= (dmg-blocked);
+  markHit(target, dmg, blocked>0);
+  if(target.hp<=0){ target.hp=0; target._deadT=Date.now(); say(pick(['「'+target.name+'」倒下了！他倒下前喊了句"正义会记住这一天！"','「'+target.name+'」光荣退场。你的心情值+1（哥布林没有经验值）。','「'+target.name+'」躺平了。这次是物理躺平。'])); }
+  renderCombat();
+}
+function markHit(t,n,blocked){
+  t._hitT=Date.now(); t._hitTxt=(blocked?'🛡':'')+'-'+n;
+  t._hitIcon= blocked?'🛡️':pick(['💥','💢','⚡']); t._hitX=30+rnd(40);
+  scheduleAnimCleanup();
+}
+const fresh=(t,ms)=>Date.now()-(t||0)<ms;
+function animHTML(t, soul){
+  return (fresh(t._hitT,420)?`<div class="impact">${t._hitIcon}</div>`:'')
+    + (fresh(t._hitT,800)?`<div class="float-dmg" style="left:${t._hitX}%;top:20%">${t._hitTxt}</div>`:'')
+    + (fresh(t._deadT,1150)?`<div class="soul">${soul}</div>`:'');
+}
+function eDmgShow(self,base){
+  let d = base + (self.status.str||0);
+  if(self.status.weak) d=Math.floor(d*0.75);
+  if(G.p.status.vuln) d=Math.floor(d*1.5);
+  return d + (G.wrath?`+${G.wrath}`:'');
+}
+function enemyAttack(self, base){
+  self._atkT = Date.now();
+  let dmg = base + (self.status.str||0);
+  if(self.status.weak) dmg = Math.floor(dmg*0.75);
+  if(G.p.status.vuln) dmg = Math.floor(dmg*1.5);
+  dmg += (G.wrath||0);
+  dmg = Math.max(0,dmg);
+  const blocked = Math.min(G.p.block, dmg);
+  G.p.block -= blocked;
+  const taken = dmg-blocked;
+  G.p.hp -= taken;
+  markHit(G.p, dmg, blocked>0);
+  if(G.p.hp<=0 && !G.p._deadT) G.p._deadT=Date.now();
+  if(taken>0 && G.p.powers.grudge){ setSwagger(G.p.swagger+1); if(G.p.powers.grudge>1) G.p.block+=2; }
+  updateTopbar(); renderCombat();
+}
+function applyStatus(target,key,n){ target.status[key]=(target.status[key]||0)+n; renderCombat(); }
+function gainBlock(n){ G.p.block+=n; renderCombat(); }
+function draw(n){
+  for(let i=0;i<n;i++){
+    if(!G.draw.length){ if(!G.discard.length) return; G.draw=shuffle(G.discard); G.discard=[]; }
+    if(G.hand.length>=10){ G.discard.push(G.draw.pop()); continue; }
+    G.hand.push(G.draw.pop());
+  }
+  renderCombat();
+}
+function addTempCard(){ if(G.hand.length<10) G.hand.push(makeCard(pick(TEMP_CARDS))); }
+
+function startCombat(keys, opts={}){
+  G.inCombat=true; G.phase='player'; G.combatOpts=opts; G.turn=0; G.wrath=0;
+  pendingCard=null; document.body.classList.remove('targeting');
+  G.p.block=0; G.p.swagger=0; G.p.status={}; G.p.powers={}; G.p.nextDraw=0;
+  G.enemies = keys.map((k,i)=>{
+    const d=ENEMY_DB[k];
+    const hp = d.hp[0]+rnd(d.hp[1]-d.hp[0]+1);
+    return { key:k, name:d.name+(keys.filter(x=>x===k).length>1?' '+'甲乙丙'[keys.slice(0,i).filter(x=>x===k).length]:''),
+      sprite:d.sprite, hp, maxhp:hp, block:0, status:{}, boss:d.boss };
+  });
+  G.draw = shuffle(G.deck.map(c=>c)); G.hand=[]; G.discard=[]; G.exhaust=[];
+  if(hasRelic('letter')) setSwagger(1);
+  if(hasRelic('holywater')) G.p.block+=5;
+  if(hasRelic('gong')) G.enemies.forEach(e=>e.status.weak=1);
+  showScreen('combat-screen');
+  const intro = ENEMY_DB[keys[0]].intro;
+  startPlayerTurn();
+  if(intro) say(intro, 4200);
+}
+function startPlayerTurn(){
+  G.turn++;
+  G.phase='player';
+  G.p.block = 0;
+  G.p.energy = G.p.maxEnergy;
+  G.firstSkill = true; G.firstCard = true;
+  if(G.p.powers.swagger) setSwagger(G.p.swagger+G.p.powers.swagger);
+  if(G.p.powers.block) G.p.block += G.p.powers.block;
+  aliveEnemies().forEach(e=>{ e.intent = ENEMY_DB[e.key].ai(e, G.turn); });
+  draw(5 + (G.p.nextDraw||0)); G.p.nextDraw=0;
+  renderCombat();
+}
+let pendingCard = null;
+function tryPlayCard(i){
+  if(!G.inCombat || G.phase!=='player') return;   /* 战斗已结束或敌人回合中，禁止出牌 */
+  const c = G.hand[i]; if(!c) return;
+  const def = cd(c);
+  if(def.type==='curse'){ say('「良心不安」：打不出去，也扔不掉。哥布林体验到了什么叫"心理负担"。'); return; }
+  let cost = def.cost;
+  if(c.upgraded && def.upCost!==undefined) cost = def.upCost;
+  if(G.firstCard && G.p.powers.halo) cost = Math.max(0,cost-1);
+  if(cost > G.p.energy){ say('能量不够了。哥布林的小身板，一回合就这么点力气。'); return; }
+  const targets = aliveEnemies();
+  if(def.needTarget && !targets.length) return;   /* 没有可打的目标 */
+  if(def.needTarget && targets.length>1){
+    pendingCard = i; document.body.classList.add('targeting');
+    say('选一个倒霉蛋。', 2000); return;
+  }
+  playCard(i, def.needTarget? targets[0] : null);
+}
+function playCard(i, target){
+  if(!G.inCombat) return;
+  const c = G.hand[i]; if(!c) return;
+  const def = cd(c);
+  if(def.needTarget && (!target || target.hp<=0)) return;
+  let cost = def.cost;
+  if(c.upgraded && def.upCost!==undefined) cost = def.upCost;
+  if(G.firstCard && G.p.powers.halo) cost = Math.max(0,cost-1);
+  G.p.energy -= cost;
+  G.hand.splice(i,1);
+  if(def.type==='attack') G.p._atkT = Date.now();
+  if(def.type==='skill' && G.firstSkill && hasRelic('badge')) G.p.block+=3;
+  if(def.type==='skill') G.firstSkill=false;
+  G.firstCard = false;
+  def.play(c, target);
+  if(def.type==='attack' && !def.noSwagger) setSwagger(G.p.swagger+1);
+  if(def.type==='power' || def.exhaust || def.rarity==='temp') G.exhaust.push(c);
+  else G.discard.push(c);
+  pendingCard=null; document.body.classList.remove('targeting');
+  renderCombat();
+  setTimeout(checkCombatEnd, 60);
+}
+function endTurn(){
+  if(!G.inCombat || G.phase!=='player') return;   /* 防止敌人回合中重复点结束 */
+  G.phase='enemy';
+  pendingCard=null; document.body.classList.remove('targeting');
+  /* 嚣张反噬判定 */
+  const th = wrathThreshold();
+  G.wrath = G.p.swagger>=th ? G.p.swagger-2 : 0;
+  if(G.wrath>0) say(`你太嚣张了（${G.p.swagger}/${th}）！正派人士义愤填膺，本轮攻击 +${G.wrath}！`, 2600);
+  G.discard.push(...G.hand); G.hand=[];
+  /* 敌人回合 */
+  const acts = aliveEnemies();
+  let delay = G.wrath>0? 900 : 200;
+  acts.forEach(e=>{
+    setTimeout(()=>{
+      if(e.hp<=0 || !G.inCombat) return;
+      e.block = 0;
+      if(e.status.trap){ const t=e.status.trap; e.status.trap=0;
+        e.hp-=t; markHit(e,t,false);
+        say(`「${e.name}」掉进了你挖的坑，受到 ${t} 点伤害。经典桥段。`);
+        if(e.hp<=0){ e.hp=0; e._deadT=Date.now(); renderCombat(); return; } }
+      if(rnd(3)===0) say(`「${e.name}」："${pick(ENEMY_DB[e.key].quips)}"`);
+      e.intent && e.intent.act();
+      renderCombat();
+    }, delay);
+    delay += 750;
+  });
+  setTimeout(()=>{
+    if(!G.inCombat) return;
+    /* 状态衰减 */
+    G.enemies.forEach(e=>{ if(e.status.weak)e.status.weak--; if(e.status.vuln)e.status.vuln--; });
+    if(G.p.status.weak)G.p.status.weak--; if(G.p.status.vuln)G.p.status.vuln--;
+    G.wrath = 0;
+    if(G.p.hp<=0){ gameOverSoon(); return; }
+    if(checkCombatEnd()) return;
+    startPlayerTurn();
+  }, delay+150);
+}
+function gameOverSoon(){
+  if(G._go) return; G._go=true;
+  if(!G.p._deadT) G.p._deadT=Date.now();
+  renderCombat();
+  setTimeout(gameOver, 1050);
+}
+function checkCombatEnd(){
+  if(!G.inCombat) return false;
+  if(G.p.hp<=0){ gameOverSoon(); return true; }
+  if(aliveEnemies().length===0){
+    G.inCombat=false;
+    if(hasRelic('bread')) healPlayer(4);
+    setTimeout(()=>combatVictory(), 1100);
+    return true;
+  }
+  return false;
+}
+/* 动画由 markHit/animHTML 时间戳驱动，重渲染不会丢失；这里安排一次延迟清理渲染 */
+let animCleanup=null;
+function scheduleAnimCleanup(){
+  clearTimeout(animCleanup);
+  animCleanup = setTimeout(()=>{ if(G && G.inCombat) renderCombat(); }, 1200);
+}
+
+/* ============================================================
+   战斗渲染
+   ============================================================ */
+function statusText(s){
+  const map={weak:'虚弱',vuln:'易伤',str:'力量+',trap:'坑:'};
+  return Object.entries(s).filter(([k,n])=>n>0).map(([k,n])=>`${map[k]||k}${n}`).join(' ');
+}
+function cardHTML(c, i, extra=''){
+  const def=cd(c);
+  const tname={attack:'攻击',skill:'技能',power:'能力',curse:'诅咒'}[def.type];
+  let cost = def.cost;
+  if(c.upgraded && def.upCost!==undefined) cost = def.upCost;
+  return `<div class="card ${def.type} ${c.upgraded?'upgraded':''} ${def.type==='curse'?'unplayable':''}" ${extra}>
+    <div class="cost">${cost}</div>
+    <div class="cname">${c.name||def.name}</div>
+    <div class="ctype">${tname}${def.rarity==='temp'?'·临时':''}</div>
+    <div class="cdesc">${def.desc(c)}</div>
+    <div class="cflavor">${def.flavor}</div>
+  </div>`;
+}
+function renderCombat(){
+  if(!G.inCombat && !$('#combat-screen').classList.contains('active')) return;
+  G.enemies.forEach((e,i)=>e.uidE=i);
+  const th = wrathThreshold();
+  const swaggerWarn = G.p.swagger>=th ? `<span class="warn">⚠ 太嚣张了！回合结束敌人攻击+${G.p.swagger-2}</span>`
+    : `<span style="color:#7a6f8a;font-size:12px">（达到 ${th} 点会激怒正派）</span>`;
+  $('#combat-screen').innerHTML = `
+    <div id="battlefield">
+      <div id="dialogue"></div>
+      <div id="player-zone" class="fighter ${fresh(G.p._atkT,340)?'lunge-r':''} ${G.p.hp<=0?(fresh(G.p._deadT,900)?'dying':'dead'):(fresh(G.p._hitT,400)?'hit':'')}">
+        ${animHTML(G.p,'👼')}
+        ${spriteSVG('goblin',9)}
+        <div class="name">👺 老格 ${G.p.block?`<span class="blockchip">🛡${G.p.block}</span>`:''}</div>
+        <div class="hp-num">❤️${G.p.hp}/${G.p.maxhp}</div>
+        <div class="statuses">${statusText(G.p.status)}</div>
+        <div id="swagger-meter"><span class="flames">😤嚣张 ${'🔥'.repeat(G.p.swagger)||'—'} (${G.p.swagger})</span><br>${swaggerWarn}</div>
+      </div>
+      <div id="enemy-zone">
+        ${G.enemies.map((e,i)=>`
+          <div class="fighter enemy ${e.hp<=0?(fresh(e._deadT,900)?'dying':'dead'):(fresh(e._hitT,400)?'hit':'')} ${fresh(e._atkT,340)?'lunge-l':''}" data-eid="${i}" onclick="clickEnemy(${i})">
+            ${animHTML(e,'😇')}
+            <div class="intent">${e.hp>0&&e.intent? e.intent.txt+' '+e.intent.name : ''}</div>
+            ${spriteSVG(e.sprite, e.boss?10:8)}
+            <div class="name">${e.name} ${e.block?`<span class="blockchip">🛡${e.block}</span>`:''}</div>
+            <div class="hp-num">❤️${e.hp}/${e.maxhp}</div>
+            <div class="statuses">${statusText(e.status)}</div>
+          </div>`).join('')}
+      </div>
+    </div>
+    <div id="hand-row">${G.hand.map((c,i)=>cardHTML(c,i,`onclick="tryPlayCard(${i})"`)).join('')}</div>
+    <div id="combat-bottom">
+      <span class="pile">🂠 抽牌堆 ${G.draw.length}</span>
+      <div id="energy-orb">${G.p.energy}/${G.p.maxEnergy}</div>
+      <button class="danger" onclick="endTurn()">结束回合 ▶</button>
+      <span class="pile">🗑 弃牌堆 ${G.discard.length}</span>
+    </div>`;
+  refreshSay();
+}
+function clickEnemy(i){
+  if(pendingCard===null) return;
+  const e = G.enemies[i];
+  if(e.hp<=0) return;
+  playCard(pendingCard, e);
+}
+
+/* ============================================================
+   流程：地图 / 节点
+   ============================================================ */
+const NODE_META = {
+  battle:{icon:'⚔️',label:'战斗',desc:'又有正派来蹭经验了'},
+  elite:{icon:'💀',label:'精英',desc:'危险，但油水足'},
+  event:{icon:'❓',label:'奇遇',desc:'反派世界的日常'},
+  rest:{icon:'🔥',label:'篝火',desc:'摸鱼回血或磨爪子'},
+  shop:{icon:'🛒',label:'黑市',desc:'哥布林信誉商店'},
+  boss:{icon:'👑',label:'BOSS',desc:'金牌勇者在等你'},
+};
+function rollNodeType(floor){
+  if(floor>=15) return 'boss';
+  const r = rnd(100);
+  if(floor>=5 && r<12) return 'elite';
+  if(r<50) return 'battle';
+  if(r<72) return 'event';
+  if(r<86) return 'rest';
+  return 'shop';
+}
+function showMap(){
+  updateTopbar();
+  const next = G.floor+1;
+  let opts;
+  if(next===1) opts=['battle'];
+  else if(next>=15) opts=['boss'];
+  else {
+    opts=[rollNodeType(next), rollNodeType(next)];
+    if(opts[0]===opts[1]) opts[1] = opts[0]==='battle'?'event':'battle';
+  }
+  $('#map-screen').innerHTML = `
+    <div class="rank-badge">👺 ${RANKS[G.rankIdx]} · 老格</div>
+    <div class="floor-info">地牢第 ${G.floor} / 15 层 ${next===15?'—— 最深处传来中二台词的声音':''}</div>
+    <h2 style="margin:14px 0">选择下一步 ▼</h2>
+    <div id="node-choices">
+      ${opts.map(t=>`<button class="node-btn ${t==='boss'?'danger':''}" onclick="chooseNode('${t}')">
+        <span class="icon">${NODE_META[t].icon}</span><b>${NODE_META[t].label}</b>
+        <span style="font-size:12px;color:#b8a878">${NODE_META[t].desc}</span></button>`).join('')}
+    </div>
+    <div id="trail">已走过：${G.trail.join(' → ')||'（刚出门）'}</div>`;
+  showScreen('map-screen');
+}
+function chooseNode(t){
+  G.floor++; G.trail.push(NODE_META[t].icon); updateTopbar();
+  if(t==='battle') startCombat(rollEncounter(G.floor));
+  else if(t==='elite') startCombat(rollElite(),{elite:true});
+  else if(t==='boss') startCombat(['goldhero'],{boss:true});
+  else if(t==='rest') restScreen();
+  else if(t==='shop') shopScreen();
+  else runEvent();
+}
+
+/* ============================================================
+   战斗奖励 & 晋升
+   ============================================================ */
+function rollRewardCards(elite){
+  const pool = r=>Object.keys(CARD_DB).filter(k=>CARD_DB[k].rarity===r);
+  const keys=[];
+  while(keys.length<3){
+    const r=rnd(100);
+    const rar = r < (elite?20:8) ? 'rare' : r < (elite?60:38) ? 'uncommon' : 'common';
+    const k = pick(pool(rar));
+    if(!keys.includes(k)) keys.push(k);
+  }
+  return keys;
+}
+function combatVictory(){
+  const o = G.combatOpts;
+  if(o.boss){ victoryScreen(); return; }
+  let gold = o.elite? 35+rnd(16) : 15+rnd(11);
+  if(hasRelic('kpi')) gold+=15;
+  G.gold += gold; updateTopbar();
+  const cards = rollRewardCards(o.elite);
+  let relicHTML='';
+  if(o.elite || o.relic){
+    const rid = pick(RELIC_POOL.filter(r=>!hasRelic(r)));
+    if(rid){ gainRelic(rid); relicHTML=`<p style="margin:10px 0">🏺 获得遗物：<b>${RELIC_DB[rid].name}</b><br><span style="font-size:13px;color:#b8a878">${RELIC_DB[rid].desc}</span></p>`; }
+  }
+  $('#panel-screen').innerHTML = `<div class="panel">
+    <h2>🎉 战斗胜利</h2>
+    ${o.afterText?`<div class="story">${o.afterText}</div>`:''}
+    <p>💰 缴获 ${gold} 金币${hasRelic('kpi')?'（含KPI奖金15）':''}</p>
+    ${relicHTML}
+    <p style="margin:14px 0 4px">战利品：挑一张塞进卡组（也可以不要）</p>
+    <div class="card-picks">
+      ${cards.map(k=>cardHTML(makeCard(k),0,`onclick="takeReward('${k}')"`)).join('')}
+    </div>
+    <button onclick="afterReward()">不要了，赶路 ▶</button>
+  </div>`;
+  showScreen('panel-screen');
+}
+function takeReward(k){ gainCard(k); afterReward(); }
+function afterReward(){
+  const promo = PROMOTIONS[G.floor];
+  if(promo && !promo.done){ promo.done=true; promotionScreen(promo); return; }
+  showMap();
+}
+function promotionScreen(promo){
+  G.rankIdx++; G.p.maxhp+=8; G.p.hp+=8; updateTopbar();
+  const cards = rollRewardCards(true);
+  $('#panel-screen').innerHTML = `<div class="panel">
+    <h2>📢 晋升通知</h2>
+    <div style="margin:6px 0">${spriteSVG('goblin',7)}</div>
+    <div class="story">${promo.text}</div>
+    <div class="card-picks">
+      ${cards.map(k=>cardHTML(makeCard(k),0,`onclick="takeReward2('${k}')"`)).join('')}
+    </div>
+    <button onclick="showMap()">收下感动，继续赶路 ▶</button>
+  </div>`;
+  showScreen('panel-screen');
+}
+function takeReward2(k){ gainCard(k); showMap(); }
+
+/* ============================================================
+   篝火 / 黑市 / 事件
+   ============================================================ */
+function restScreen(){
+  const heal = Math.floor(G.p.maxhp*0.3) + (hasRelic('poster')?8:0);
+  $('#panel-screen').innerHTML = `<div class="panel">
+    <h2>🔥 篝火</h2>
+    <div class="story">一处没人的角落。火堆上有前任使用者留下的烤串（就不追究是烤的什么了）。哥布林的带薪摸鱼时间到了。</div>
+    <div class="choices">
+      <button onclick="healPlayer(${heal});showMap()">😴 睡大觉（回复 ${heal} 点生命）</button>
+      <button onclick="pickCardFromDeck('upgrade')">🔪 磨爪子（升级一张卡牌）</button>
+      <button onclick="showMap()">🚶 不休息，卷起来</button>
+    </div>
+  </div>`;
+  showScreen('panel-screen');
+}
+let shopStock=null;
+function shopScreen(){
+  const price = r=>({common:42+rnd(12),uncommon:62+rnd(14),rare:92+rnd(18)}[r]||50);
+  const rid = pick(RELIC_POOL.filter(r=>!hasRelic(r)));
+  shopStock = { cards: rollRewardCards(true).map(k=>({k, p:price(CARD_DB[k].rarity), sold:false})),
+    relic: rid?{id:rid, p:82+rnd(20), sold:false}:null, removed:false };
+  renderShop();
+}
+function renderShop(){
+  const s=shopStock;
+  $('#panel-screen').innerHTML = `<div class="panel" style="max-width:760px">
+    <h2>🛒 地牢黑市</h2>
+    <div class="story">摊主是个蒙面史莱姆："都是正经渠道来的（勇者身上摸的）。童叟无欺，概不退换，打劫加价。"　💰 你有 <b>${G.gold}</b> 金币</div>
+    <div class="shop-row">
+      ${s.cards.map((it,i)=>`<div class="shop-item ${it.sold?'sold':''}">
+        ${cardHTML(makeCard(it.k),0,`onclick="buyCard(${i})"`)}
+        <div class="price">💰${it.p}</div></div>`).join('')}
+    </div>
+    ${s.relic?`<div class="shop-item ${s.relic.sold?'sold':''}" style="margin:10px 0">
+      <button class="gold" onclick="buyRelic()">🏺 ${RELIC_DB[s.relic.id].name} — 💰${s.relic.p}</button>
+      <div style="font-size:12px;color:#b8a878;margin-top:4px">${RELIC_DB[s.relic.id].desc}</div></div>`:''}
+    <div class="choices" style="margin-top:12px">
+      <button ${s.removed?'class="sold"':''} onclick="shopRemove()">✂️ 卡组瘦身服务：移除一张卡 — 💰45</button>
+      <button onclick="showMap()">离开 ▶</button>
+    </div>
+  </div>`;
+  showScreen('panel-screen');
+}
+function buyCard(i){ const it=shopStock.cards[i];
+  if(it.sold) return;
+  if(G.gold<it.p){ alert('史莱姆摊主："钱不够。哥布林的信誉分，扣了。"'); return; }
+  G.gold-=it.p; it.sold=true; gainCard(it.k); updateTopbar(); renderShop(); }
+function buyRelic(){ const it=shopStock.relic;
+  if(!it||it.sold) return;
+  if(G.gold<it.p){ alert('史莱姆摊主："先看价，再伸手。"'); return; }
+  G.gold-=it.p; it.sold=true; gainRelic(it.id); renderShop(); }
+function shopRemove(){
+  if(shopStock.removed) return;
+  if(G.gold<45){ alert('史莱姆摊主："瘦身服务也是要成本的。"'); return; }
+  pickCardFromDeck('remove', ()=>{ G.gold-=45; shopStock.removed=true; updateTopbar(); renderShop(); });
+}
+
+/* 卡组选牌器：mode = 'upgrade' | 'remove' */
+let pickerCb=null;
+function pickCardFromDeck(mode, cb){
+  pickerCb = cb;
+  const list = G.deck.map((c,i)=>({c,i})).filter(({c})=>
+    mode==='upgrade' ? (!c.upgraded && cd(c).rarity!=='temp' && cd(c).type!=='curse') : true);
+  if(!list.length){ alert('没有可选的卡。'); (cb||showMap)(); return; }
+  $('#panel-screen').innerHTML = `<div class="panel" style="max-width:900px">
+    <h2>${mode==='upgrade'?'🔪 磨爪子：选一张升级':'✂️ 选一张卡移除'}</h2>
+    <div class="card-picks" style="max-height:60vh;overflow-y:auto">
+      ${list.map(({c,i})=>cardHTML(c,0,`onclick="pickerChoose(${i},'${mode}')"`)).join('')}
+    </div>
+    <button onclick="pickerCancel('${mode}')">算了 ▶</button>
+  </div>`;
+  showScreen('panel-screen');
+}
+function pickerChoose(i,mode){
+  const c = G.deck[i];
+  if(mode==='upgrade'){ c.upgraded=true; }
+  else { G.deck.splice(i,1); }
+  if(pickerCb){ const f=pickerCb; pickerCb=null; f(); }
+  else showMap();
+}
+function pickerCancel(mode){ if(pickerCb && mode==='remove'){ pickerCb=null; renderShop(); } else showMap(); }
+
+/* 事件 */
+let usedEvents=[];
+function runEvent(){
+  let pool = EVENTS.filter(e=>!usedEvents.includes(e.id));
+  if(!pool.length){ usedEvents=[]; pool=EVENTS; }
+  const ev = pick(pool); usedEvents.push(ev.id);
+  $('#panel-screen').innerHTML = `<div class="panel">
+    <h2>${ev.title}</h2>
+    <div class="story">${ev.story}</div>
+    <div class="choices">${ev.choices.map((c,i)=>`<button onclick="evChoose('${ev.id}',${i})">${c.label}</button>`).join('')}</div>
+  </div>`;
+  showScreen('panel-screen');
+  window.evChoose = (id,i)=>{ EVENTS.find(e=>e.id===id).choices[i].result(); };
+}
+function finishEvent(text, fn, opts={}){
+  if(fn) fn();
+  if(opts.removeCard){ pickCardFromDeck('remove', showMap); return; }
+  if(opts.upgradeCard){ pickCardFromDeck('upgrade', showMap); return; }
+  $('#panel-screen').innerHTML = `<div class="panel">
+    <h2>📜 结果</h2>
+    <div class="story">${text}</div>
+    <button onclick="showMap()">继续 ▶</button>
+  </div>`;
+  showScreen('panel-screen');
+}
+
+/* ============================================================
+   结局
+   ============================================================ */
+function gameOver(){
+  G.inCombat=false;
+  $('#panel-screen').innerHTML = `<div class="panel">
+    <h2 style="color:#e05545">💀 阵亡通知书</h2>
+    <div style="margin:8px 0;filter:grayscale(1)">${spriteSVG('goblin',7)}</div>
+    <div class="story">哥布林老格，倒在了地牢第 ${G.floor} 层，距离魔王面试仅一步之遥。<br><br>
+    反派人力资源部发来慰问："感谢该员工八年来的辛勤付出。丧葬补贴：发霉面包×2（家属自取）。"<br><br>
+    打败你的正派人士已经在酒馆开始吹嘘这场战斗。根据惯例，故事里你的体型会一年比一年大——十年后，你将是传说中的<b>哥布林巨兽</b>。<br><br>
+    <span style="color:#8fd44f">某种意义上，你也算出名了。</span></div>
+    <button class="gold" onclick="startGame()">🔄 换个哥布林再战（老格他表弟）</button>
+  </div>`;
+  showScreen('panel-screen');
+}
+function victoryScreen(){
+  G.inCombat=false; G.rankIdx=3; updateTopbar();
+  $('#panel-screen').innerHTML = `<div class="panel">
+    <h2 style="color:#f0c33c">👑 通关！</h2>
+    <div style="margin:8px 0">${spriteSVG('goblin',9)}</div>
+    <div class="story">金牌勇者·闪闪跪在地上，不敢相信自己 108 连胜的金字招牌砸在了一只哥布林手里。他嘟囔着"这不符合剧本"，被你礼貌地请出了地牢。<br><br>
+    地牢最深处的大门缓缓打开。一封烫金信件飘到你手里：<br><br>
+    <b style="color:#f0c33c">「魔王办公室 · 面试邀请函」</b><br>
+    "老格先生：恭喜通过全部考核。您展现的嚣张程度、阴招水平与装死演技均达到<b>反派巨头</b>标准。<br>
+    面试时间：下周一上午（勇者最少的时段）。<br>
+    温馨提示：本司实行八小时反派制，周末双休，缴纳五险一金（真的金）。"<br><br>
+    你捏着信，突然有点想哭。八年编外杂兵，一朝<b>准·反派巨头</b>。<br><br>
+    <span style="color:#8fd44f">至于下周一的面试会发生什么——那就是第二幕的故事了。</span></div>
+    <p style="color:#b8a878;font-size:13px">最终生命 ${G.p.hp}/${G.p.maxhp} · 金币 ${G.gold} · 卡组 ${G.deck.length} 张 · 遗物 ${G.relics.length} 件</p>
+    <button class="gold" onclick="startGame()">🔄 再爬一次</button>
+  </div>`;
+  showScreen('panel-screen');
+}
+
+/* ============================================================
+   启动
+   ============================================================ */
+function startGame(){ newGame(); updateTopbar(); showMap(); }
+document.addEventListener('DOMContentLoaded', ()=>{
+  $('#title-sprite').innerHTML = spriteSVG('goblin',10);
+});
+</script>
+</body>
+</html>
